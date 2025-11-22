@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Code Payment - Real Time</title>
+    <meta name="description" content="Sistem Pembayaran QR Code dengan Update Real-Time">
+    
+    <!-- Firebase SDK v9 -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-storage-compat.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 15px;
+        }
+        
+        .container {
+            max-width: 450px;
+            width: 100%;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            padding: 25px 20px;
+            text-align: center;
+            position: relative;
+        }
+        
+        .qr-image {
+            width: 100%;
+            max-width: 280px;
+            height: auto;
+            border: 3px solid #e2e8f0;
+            border-radius: 12px;
+            margin: 0 auto;
+            display: block;
+            transition: all 0.3s ease;
+        }
+        
+        .qr-image:hover {
+            transform: scale(1.03);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+        }
+        
+        .admin-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+            z-index: 10;
+        }
+        
+        .admin-btn:hover {
+            transform: rotate(90deg) scale(1.1);
+            box-shadow: 0 6px 18px rgba(102, 126, 234, 0.6);
+        }
+        
+        .action-buttons {
+            margin: 20px 0;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            padding: 12px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+            font-size: 14px;
+            min-height: 50px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex: 1;
+            min-width: 140px;
+        }
+        
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 18px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .btn-success {
+            background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
+        }
+        
+        .btn-success:hover:not(:disabled) {
+            box-shadow: 0 6px 18px rgba(72, 187, 120, 0.4);
+        }
+        
+        .btn-danger {
+            background: linear-gradient(135deg, #f56565 0%, #e53e3e 100%);
+        }
+        
+        .instruction {
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            padding: 12px;
+            border-radius: 10px;
+            margin: 12px 0;
+            font-size: 14px;
+            border-left: 4px solid #667eea;
+            font-weight: 500;
+        }
+        
+        .custom-text {
+            margin: 15px 0;
+            padding: 15px;
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            border-radius: 10px;
+            min-height: 70px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border: 2px dashed #cbd5e0;
+        }
+        
+        .custom-text-content {
+            font-size: 15px;
+            line-height: 1.5;
+            color: #2d3748;
+            margin-bottom: 12px;
+            word-break: break-word;
+            text-align: center;
+            width: 100%;
+        }
+        
+        .admin-panel {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            animation: fadeIn 0.3s ease;
+            padding: 15px;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        .admin-content {
+            background: white;
+            padding: 25px 20px;
+            border-radius: 15px;
+            width: 100%;
+            max-width: 500px;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+            animation: slideUp 0.3s ease;
+        }
+        
+        @keyframes slideUp {
+            from { transform: translateY(30px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        
+        .admin-content h2 {
+            margin-bottom: 20px;
+            color: #2d3748;
+            text-align: center;
+            font-size: 22px;
+        }
+        
+        .input-group {
+            margin: 15px 0;
+            text-align: left;
+        }
+        
+        .input-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 600;
+            color: #4a5568;
+            font-size: 14px;
+        }
+        
+        .input-group input, .input-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+        
+        .input-group input:focus, .input-group textarea:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.2);
+            outline: none;
+        }
+        
+        .input-group textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+        
+        .tab-buttons {
+            display: flex;
+            gap: 8px;
+            margin: 15px 0;
+            background: #f8f9fa;
+            padding: 5px;
+            border-radius: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .tab-btn {
+            flex: 1;
+            padding: 10px;
+            background: transparent;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            font-size: 13px;
+            min-width: 100px;
+        }
+        
+        .tab-btn.active {
+            background: #667eea;
+            color: white;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+        
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        .status-indicator {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #48bb78;
+            animation: pulse 2s infinite;
+        }
+        
+        .status-dot.offline {
+            background: #f56565;
+            animation: none;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 12px;
+            color: #667eea;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        
+        .preview-image {
+            max-width: 100%;
+            max-height: 180px;
+            margin: 12px 0;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            display: none;
+        }
+        
+        .file-input-container {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+            width: 100%;
+            margin: 8px 0;
+        }
+        
+        .file-input-label {
+            display: block;
+            padding: 12px;
+            background: #f8f9fa;
+            border: 2px dashed #cbd5e0;
+            border-radius: 8px;
+            text-align: center;
+            color: #4a5568;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 500;
+            font-size: 14px;
+        }
+        
+        .file-input-label:hover {
+            background: #e2e8f0;
+            border-color: #667eea;
+        }
+        
+        .file-input-container input[type="file"] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        
+        .usage-counter {
+            font-size: 11px;
+            color: #718096;
+            margin-top: 6px;
+            font-weight: 500;
+        }
+        
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 20px;
+            background: #48bb78;
+            color: white;
+            border-radius: 10px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+            transform: translateX(150%);
+            transition: transform 0.3s ease;
+            z-index: 1001;
+            font-weight: 600;
+            max-width: 280px;
+            font-size: 14px;
+        }
+        
+        .notification.show {
+            transform: translateX(0);
+        }
+        
+        .notification.error {
+            background: #f56565;
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        
+        .btn-group .btn {
+            flex: 1;
+        }
+        
+        .real-time-info {
+            background: #e6f3ff;
+            padding: 10px;
+            border-radius: 8px;
+            margin: 10px 0;
+            font-size: 12px;
+            color: #0066cc;
+            border-left: 3px solid #0066cc;
+        }
+
+        .config-warning {
+            background: #d4edda;
+            border: 2px solid #28a745;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+            color: #155724;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .config-warning strong {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        @media (max-width: 360px) {
+            .container {
+                padding: 15px 12px;
+                border-radius: 15px;
+            }
+            
+            .admin-content {
+                padding: 20px 15px;
+            }
+            
+            .btn {
+                min-width: 120px;
+                padding: 10px 15px;
+                font-size: 13px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <button class="admin-btn" onclick="openAdmin()">⚙️</button>
+        <div class="status-indicator">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="statusText">Menyambungkan...</span>
+        </div>
+        
+        <div class="loading" id="loading">🔄 Memuat data dari server...</div>
+        
+        <div class="real-time-info">
+            🔄 <strong>Sistem Real-Time:</strong> Perubahan akan langsung terlihat di semua perangkat
+        </div>
+        
+        <img id="qrImage" class="qr-image" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='280'%3E%3Crect fill='%23f0f0f0' width='280' height='280'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999' font-family='sans-serif' font-size='16'%3ETunggu data QR...%3C/text%3E%3C/svg%3E" alt="QR Code Pembayaran">
+        
+        <div class="action-buttons">
+            <button class="btn" onclick="downloadQR()">
+                <span>💾 Download QR</span>
+                <div class="usage-counter" id="downloadCounter">Tersedia</div>
+            </button>
+        </div>
+        
+        <div class="instruction">
+            📋 Salin teks di bawah bersama screenshot transfer
+        </div>
+        
+        <div class="custom-text" id="customTextContainer">
+            <div id="customText" class="custom-text-content">Tunggu sebentar, memuat data...</div>
+            <button class="btn btn-success" id="copyBtn" onclick="copyText()" style="display:none;">
+                <span>📋 Copy Teks</span>
+                <div class="usage-counter" id="copyCounter">Tersedia</div>
+            </button>
+        </div>
+        
+        <div style="margin-top: 15px; font-size: 12px; color: #718096;">
+            🔄 Halaman ini akan otomatis memperbarui data dari server
+        </div>
+    </div>
+
+    <div class="admin-panel" id="adminPanel">
+        <div class="admin-content">
+            <h2>🛠️ Panel Admin</h2>
+            
+            <div id="configWarning" class="config-warning">
+                <strong>✅ Firebase Terhubung</strong>
+                Sistem real-time aktif. Semua perubahan akan tersinkronisasi otomatis.
+            </div>
+
+            <div class="input-group">
+                <label>Kunci Akses Admin:</label>
+                <input type="password" id="adminPassword" placeholder="Masukkan password administrator">
+            </div>
+            
+            <div id="adminMain" style="display:none;">
+                <div class="real-time-info" style="margin-bottom: 15px;">
+                    🔄 Perubahan yang disimpan akan langsung terlihat di semua perangkat
+                </div>
+                
+                <div class="tab-buttons">
+                    <button class="tab-btn active" onclick="openTab(event, 'imageTab')">🖼️ Gambar QR</button>
+                    <button class="tab-btn" onclick="openTab(event, 'textTab')">📝 Teks Kustom</button>
+                    <button class="tab-btn" onclick="openTab(event, 'statsTab')">📊 Statistik</button>
+                </div>
+                
+                <div id="imageTab" class="tab-content active">
+                    <div class="input-group">
+                        <label>Upload Gambar QR Code Baru:</label>
+                        <div class="file-input-container">
+                            <input type="file" id="imageUpload" accept="image/*" onchange="handleImageSelect(event)">
+                            <div class="file-input-label">📁 Klik untuk memilih gambar QR Code</div>
+                        </div>
+                    </div>
+                    <img id="previewImage" class="preview-image" alt="Preview Gambar">
+                    <button class="btn" id="saveImageBtn" onclick="saveImage()" disabled>
+                        💾 Simpan Gambar ke Server
+                    </button>
+                    <div style="margin-top: 12px; font-size: 13px; color: #718096;">
+                        ℹ️ Gambar akan langsung terlihat oleh semua pengguna
+                    </div>
+                </div>
+                
+                <div id="textTab" class="tab-content">
+                    <div class="input-group">
+                        <label>Teks Informasi Pembayaran:</label>
+                        <textarea id="textInput" placeholder="Masukkan teks informasi pembayaran yang akan dilihat pengguna..."></textarea>
+                    </div>
+                    <button class="btn" id="saveTextBtn" onclick="saveText()">
+                        💾 Simpan Teks ke Server
+                    </button>
+                    <div style="margin-top: 12px; font-size: 13px; color: #718096;">
+                        ℹ️ Teks akan langsung terlihat oleh semua pengguna
+                    </div>
+                </div>
+                
+                <div id="statsTab" class="tab-content">
+                    <div style="background: #f8f9fa; padding: 15px; border-radius: 10px;">
+                        <h3 style="margin-bottom: 12px; color: #2d3748; font-size: 18px;">📈 Statistik Sistem</h3>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                            <div style="background: white; padding: 12px; border-radius: 8px; text-align: center;">
+                                <div style="font-size: 11px; color: #718096;">Total Download</div>
+                                <div style="font-size: 22px; font-weight: bold; color: #667eea;" id="statsDownloads">0</div>
+                            </div>
+                            <div style="background: white; padding: 12px; border-radius: 8px; text-align: center;">
+                                <div style="font-size: 11px; color: #718096;">Total Copy</div>
+                                <div style="font-size: 22px; font-weight: bold; color: #48bb78;" id="statsCopies">0</div>
+                            </div>
+                        </div>
+                        <button class="btn btn-danger" onclick="resetStats()" style="margin-top: 12px; width: 100%;">
+                            🔄 Reset Statistik
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="btn-group">
+                <button class="btn" onclick="loginAdmin()" style="background: #48bb78;">🔑 Login</button>
+                <button class="btn" onclick="closeAdmin()" style="background: #6c757d;">❌ Tutup</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="notification" id="notification"></div>
+
+    <script>
+        // ============================================
+        // 🔥 KONFIGURASI FIREBASE
+        // ============================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyBW-hN1lH-c3b69wflSuP12wCcN3a7O__o",
+            authDomain: "qr-payment-2025.firebaseapp.com",
+            projectId: "qr-payment-2025",
+            storageBucket: "qr-payment-2025.firebasestorage.app",
+            messagingSenderId: "74752306334",
+            appId: "1:74752306334:web:3566f2ad224c32654f9f8f"
+        };
+
+        // ============================================
+        // VARIABEL GLOBAL
+        // ============================================
+        let db, storage;
+        let isFirebaseConfigured = false;
+        const ADMIN_PASSWORD = "raja"; // GANTI PASSWORD INI!
+        let selectedImage = null;
+        let unsubscribe = null;
+
+        // ============================================
+        // INISIALISASI FIREBASE
+        // ============================================
+        function initFirebase() {
+            try {
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.firestore();
+                storage = firebase.storage()
